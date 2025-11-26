@@ -1,6 +1,5 @@
 require('dotenv').config();
 
-
 const express = require('express');
 const cors = require('cors');
 const OpenAI = require('openai');
@@ -30,30 +29,48 @@ app.post('/analyze', async (req, res) => {
 
     const completion = await client.responses.create({
       model: "gpt-4o-mini",
+      temperature: 0.2,
       input: [
         {
           role: "system",
-          content:
-            "You are a manipulation-and-scam detector. Return STRICT JSON only. No explanations outside JSON."
+          content: `
+You are a manipulation-and-scam detector.
+Return STRICT JSON ONLY with the following exact structure:
+
+{
+  "is_manipulative": boolean,
+  "techniques": string[],
+  "evidence": string[],
+  "overall_comment": string,
+  "confidence": number
+}
+
+Rules:
+- Do NOT output anything outside the JSON.
+- Do NOT wrap JSON in backticks or code fences.
+- "techniques" must be short labels (e.g. "urgency", "fear", "authority").
+- "evidence" must be short quotes from the input.
+- "confidence" must be a number between 0 and 1.
+`
         },
         {
           role: "user",
-          content: `Perform a comprehensive psychological manipulation and scam analysis... Text to analyze: <<<${text}>>>`
+          content: `Analyze the text and return JSON only. Text: <<<${text}>>>`
         }
-      ],
-      temperature: 0.2
+      ]
     });
 
+    // Extract model output
     const content = completion.output_text;
 
     res.json({ content });
-
   } catch (err) {
     console.error('Error in /analyze:', err);
 
     if (err.status === 401 || err.status === 403) {
       return res.status(500).json({ error: 'Server auth error (bad API key)' });
     }
+
     if (err.status === 429) {
       return res.status(429).json({ error: 'Rate limited' });
     }
