@@ -1,8 +1,8 @@
-require('dotenv').config();
+require("dotenv").config();
 
-const express = require('express');
-const cors = require('cors');
-const OpenAI = require('openai');
+const express = require("express");
+const cors = require("cors");
+const OpenAI = require("openai");
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -15,15 +15,15 @@ app.use(cors());
 app.use(express.json());
 
 // Healthcheck
-app.get('/', (req, res) => {
-  res.json({ status: 'ok' });
+app.get("/", (req, res) => {
+  res.json({ status: "ok" });
 });
 
 // Main analysis endpoint
-app.post('/analyze', async (req, res) => {
+app.post("/analyze", async (req, res) => {
   try {
     const { text } = req.body;
-    if (!text || typeof text !== 'string') {
+    if (!text || typeof text !== "string") {
       return res.status(400).json({ error: 'Missing or invalid "text" field' });
     }
 
@@ -35,47 +35,66 @@ app.post('/analyze', async (req, res) => {
           role: "system",
           content: `
 You are a manipulation-and-scam detector.
-Return STRICT JSON ONLY with the following exact structure:
+
+Return STRICT JSON ONLY with this exact structure:
 
 {
   "is_manipulative": boolean,
   "techniques": string[],
-  "evidence": string[],
+  "evidence": [
+    { "technique": string, "quote": string }
+  ],
   "overall_comment": string,
   "confidence": number
 }
 
-Rules:
-- Do NOT output anything outside the JSON.
-- Do NOT wrap JSON in backticks or code fences.
-- "techniques" must be short labels (e.g. "urgency", "fear", "authority").
-- "evidence" must be short quotes from the input.
-- "confidence" must be a number between 0 and 1.
+RULES:
+- DO NOT add text outside the JSON object.
+- DO NOT wrap JSON in code fences or backticks.
+- DO NOT include markdown formatting.
+
+TECHNIQUES:
+Short labels only, such as:
+"urgency", "fear", "authority", "scarcity", "social-proof", etc.
+
+EVIDENCE REQUIREMENTS:
+- MUST be an array of objects.
+- Each object MUST contain:
+    "technique": <string>,
+    "quote": <exact phrase copied from input>.
+- Quotes MUST be literal substrings from the input text.
+- DO NOT generate empty quotes.
+- Provide 2–6 evidence items.
+
+CONFIDENCE:
+A number from 0 to 1.
+
+Return valid JSON only.
 `
         },
         {
           role: "user",
-          content: `Analyze the text and return JSON only. Text: <<<${text}>>>`
+          content: `Analyze the following text. Text: <<<${text}>>>`
         }
       ]
     });
 
-    // Extract model output
+    // The backend now uses output_text, which already extracts the model text
     const content = completion.output_text;
 
-    res.json({ content });
+    return res.json({ content });
+
   } catch (err) {
-    console.error('Error in /analyze:', err);
+    console.error("Error in /analyze:", err);
 
     if (err.status === 401 || err.status === 403) {
-      return res.status(500).json({ error: 'Server auth error (bad API key)' });
+      return res.status(500).json({ error: "Server auth error (bad API key)" });
     }
-
     if (err.status === 429) {
-      return res.status(429).json({ error: 'Rate limited' });
+      return res.status(429).json({ error: "Rate limited" });
     }
 
-    res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
